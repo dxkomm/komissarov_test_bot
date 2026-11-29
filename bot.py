@@ -13,6 +13,7 @@ from aiogram.enums import ParseMode
 from config import BOT_TOKEN
 from database import Database
 import handlers_admin
+import handlers_devices
 import handlers_payments
 import handlers_support
 import handlers_user
@@ -43,6 +44,7 @@ async def main() -> None:
     dp = Dispatcher(db=db)  # db автоматически попадёт в аргументы хендлеров
     dp.include_router(handlers_admin.router)
     dp.include_router(handlers_support.router)
+    dp.include_router(handlers_devices.router)
     dp.include_router(handlers_user.router)
     dp.include_router(handlers_payments.router)
 

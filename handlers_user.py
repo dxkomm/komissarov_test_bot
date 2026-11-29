@@ -12,7 +12,7 @@ from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, FSInputFile, LabeledPrice, Message
 
-from config import APP_NAME, TARIFFS, TRIAL_DAYS, WELCOME_BANNER
+from config import APP_NAME, MAX_DEVICES, TARIFFS, TRIAL_DAYS, WELCOME_BANNER
 from database import Database
 from keyboards import back_to_menu, main_menu, renew_keyboard, tariffs_keyboard
 
@@ -49,27 +49,34 @@ async def _show(message: Message, text: str, reply_markup) -> None:
         await message.edit_text(text, reply_markup=reply_markup)
 
 
+async def _can_add_device(db: Database, user_id: int) -> bool:
+    """Можно ли добавить ещё устройство (лимит не исчерпан)."""
+    return await db.devices_count(user_id) < MAX_DEVICES
+
+
 @router.message(CommandStart())
 async def cmd_start(message: Message, db: Database) -> None:
     """Команда /start: регистрируем пользователя и показываем баннер с меню."""
     await db.add_user(message.from_user.id, message.from_user.username, message.from_user.first_name)
+    menu = main_menu(can_add_device=await _can_add_device(db, message.from_user.id))
     if BANNER_PATH.exists():
         await message.answer_photo(
             photo=FSInputFile(BANNER_PATH),
             caption=WELCOME_TEXT.format(app=APP_NAME),
-            reply_markup=main_menu(),
+            reply_markup=menu,
         )
     else:
         # Если файл баннера потеряли — бот всё равно работает.
-        await message.answer(WELCOME_TEXT.format(app=APP_NAME), reply_markup=main_menu())
+        await message.answer(WELCOME_TEXT.format(app=APP_NAME), reply_markup=menu)
 
 
 @router.callback_query(F.data == "menu")
-async def back_to_main_menu(callback: CallbackQuery, state: FSMContext) -> None:
+async def back_to_main_menu(callback: CallbackQuery, state: FSMContext, db: Database) -> None:
     """Возврат в главное меню. Заодно сбрасываем незавершённые диалоги
-    (например, ввод обращения в поддержку)."""
+    (например, ввод обращения в поддержку или названия устройства)."""
     await state.clear()
-    await _show(callback.message, WELCOME_TEXT.format(app=APP_NAME), main_menu())
+    menu = main_menu(can_add_device=await _can_add_device(db, callback.from_user.id))
+    await _show(callback.message, WELCOME_TEXT.format(app=APP_NAME), menu)
     await callback.answer()
 
 
@@ -92,17 +99,33 @@ async def show_tariffs(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "my_subscription")
 async def my_subscription(callback: CallbackQuery, db: Database) -> None:
-    """Статус подписки пользователя."""
-    until = await db.subscription_until(callback.from_user.id)
-    now = datetime.utcnow()
-    if until and until > now:
-        days_left = (until - now).days + 1
-        text = (
-            "🛡 <b>Ваша подписка</b>\n\n"
-            "Статус: 🟢 защита активна\n"
-            f"Действует до: <b>{until:%d.%m.%Y %H:%M} UTC</b>\n"
-            f"Осталось дней: <b>{days_left}</b>"
-        )
+    """Запись о подписке: номер, сроки, сумма и подключённые устройства."""
+    sub = await db.subscription_details(callback.from_user.id)
+    if sub:
+        now = datetime.utcnow()
+        days_left = (sub["ends_at"] - now).days + 1
+        lines = [
+            "🛡 <b>Ваша подписка</b>\n",
+            "Статус: 🟢 защита активна",
+            f"Номер: <code>{sub['special_id']}</code>",
+            f"Начало: <b>{sub['started_at']:%d.%m.%Y}</b>",
+            f"Действует до: <b>{sub['ends_at']:%d.%m.%Y %H:%M} UTC</b>",
+            f"Осталось дней: <b>{days_left}</b>",
+        ]
+        # Полученная сумма: у пробного периода она нулевая — так и пишем.
+        if sub["tariff"] == "trial":
+            lines.append("Оплачено: бесплатный пробный период")
+        else:
+            lines.append(f"Оплачено: <b>{sub['amount_stars']} ⭐️</b>")
+        # Подключённые устройства с временем подключения.
+        if sub["devices"]:
+            lines.append(f"\n📱 Устройства ({len(sub['devices'])} из {MAX_DEVICES}):")
+            for i, d in enumerate(sub["devices"], 1):
+                connected = (
+                    f"{d['connected_at']:%d.%m.%Y %H:%M}" if d["connected_at"] else "—"
+                )
+                lines.append(f"{i}. {d['name']} — подключено {connected}")
+        text = "\n".join(lines)
     else:
         text = (
             "🛡 <b>Ваша подписка</b>\n\n"

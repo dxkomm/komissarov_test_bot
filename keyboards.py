@@ -6,9 +6,16 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from config import TARIFFS, TRIAL_DAYS
 
 
-def main_menu() -> InlineKeyboardMarkup:
-    """Главное меню, которое видит пользователь после /start."""
+def main_menu(can_add_device: bool = True) -> InlineKeyboardMarkup:
+    """Главное меню, которое видит пользователь после /start.
+
+    Кнопка «Добавить устройство» — всегда наверху, но когда лимит
+    устройств исчерпан, она ведёт на предупреждение вместо добавления.
+    """
     builder = InlineKeyboardBuilder()
+    add_callback = "device_add" if can_add_device else "device_limit"
+    builder.row(InlineKeyboardButton(text="📱➕ Добавить устройство", callback_data=add_callback))
+    builder.row(InlineKeyboardButton(text="📱 Мои устройства", callback_data="devices"))
     builder.row(InlineKeyboardButton(text="⚡ Тарифы", callback_data="tariffs"))
     builder.row(InlineKeyboardButton(text="🛡 Моя подписка", callback_data="my_subscription"))
     builder.row(InlineKeyboardButton(text=f"🎁 Пробные {TRIAL_DAYS} дней", callback_data="trial"))
@@ -27,6 +34,19 @@ def tariffs_keyboard() -> InlineKeyboardMarkup:
                 callback_data=f"buy:{key}",
             )
         )
+    builder.row(InlineKeyboardButton(text="⬅️ Назад", callback_data="menu"))
+    return builder.as_markup()
+
+
+def devices_keyboard(devices: list[dict], can_add: bool) -> InlineKeyboardMarkup:
+    """Экран «Мои устройства»: список с кнопками удаления и добавление."""
+    builder = InlineKeyboardBuilder()
+    for d in devices:
+        builder.row(
+            InlineKeyboardButton(text=f"🗑 {d['name']}", callback_data=f"device_del:{d['id']}")
+        )
+    if can_add:
+        builder.row(InlineKeyboardButton(text="➕ Добавить устройство", callback_data="device_add"))
     builder.row(InlineKeyboardButton(text="⬅️ Назад", callback_data="menu"))
     return builder.as_markup()
 
