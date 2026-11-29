@@ -8,7 +8,7 @@ import os
 
 # Токен бота — получить у @BotFather в Telegram.
 # Лучше задать через переменную окружения BOT_TOKEN.
-BOT_TOKEN = os.getenv("BOT_TOKEN", "288235046:AAFPD_AbZO3kN7b5rxdaUQ8UvnLVc2WDFY8")
+BOT_TOKEN = os.getenv("BOT_TOKEN", "9043443034:AAFhkFmuNErefnMmSjYX00EZo5bJGn6SrvI")
 
 # Список ID администраторов через запятую, например: "123456789,987654321".
 # Свой ID можно узнать у бота @userinfobot.
